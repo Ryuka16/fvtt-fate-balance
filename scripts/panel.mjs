@@ -1,5 +1,5 @@
 import {ID,VERSION,escape,validPosition,fitPosition} from './catalog.mjs';
-import {preferences,savePreferences,loadEntries,changeEntry,clearPlan,clearAll,log,diagnostics} from './service.mjs';
+import {preferences,savePreferences,loadEntries,changeEntry,clearPlan,clearAll,log,diagnostics,hpOnly,statusKey,providers} from './service.mjs';
 import {renderBoard,renderResults} from './view.mjs';
 
 export class StatusBoard extends foundry.applications.api.ApplicationV2 {
@@ -15,7 +15,8 @@ export class StatusBoard extends foundry.applications.api.ApplicationV2 {
     if(this.closed)return;
     if(this.working){this.pendingRefresh=true;return;}
     const generation=++this.generation,actor=this.actor;
-    try{const result=await loadEntries(actor);if(this.closed||generation!==this.generation||actor!==this.actor)return;this.entries=result.entries;this.catalogError=result.errors.join('；');await this.render({force:true});}
+    const observed=statusKey(actor);
+    try{const result=await loadEntries(actor);if(this.closed||generation!==this.generation||actor!==this.actor)return;this.entries=result.entries;this.observed=observed;this.catalogError=result.errors.join('；');await this.render({force:true});}
     catch(error){if(this.closed||generation!==this.generation||actor!==this.actor)return;this.error=error.message;log('refresh-error',{message:error.message});if(!this.closed)await this.render({force:true});}
   }
   scheduleRefresh(){if(this.closed)return;clearTimeout(this.refreshTimer);this.refreshTimer=setTimeout(()=>this.refresh(),100);}
@@ -60,7 +61,14 @@ export class StatusBoard extends foundry.applications.api.ApplicationV2 {
   watch(){
     const affected=document=>document===this.actor||document?.parent===this.actor||document?.parent?.actor===this.actor||document?.actor===this.actor||document?.parent?.uuid===this.actor.uuid;
     for(const name of ['updateActor','createActiveEffect','updateActiveEffect','deleteActiveEffect','updateItem','createItem','deleteItem','updateActorDelta']){
-      const id=Hooks.on(name,document=>{if(affected(document))this.scheduleRefresh();});this.hpHooks.push([name,id]);
+      const id=Hooks.on(name,(document,change)=>{
+        if(!affected(document))return;
+        // A provider may define custom conditions based on exact HP.
+        if((name==='updateActor'||name==='updateActorDelta')&&!providers.size&&
+          hpOnly(change)&&this.observed===statusKey(this.actor))return;
+        this.scheduleRefresh();
+      });
+      this.hpHooks.push([name,id]);
     }
     this.hpHooks.push(['controlToken',Hooks.on('controlToken',(token,controlled)=>{if(controlled&&token.actor?.canUserModify(game.user,'update'))this.setTarget(token.actor,token.document);})]);
     this.hpHooks.push(['deleteToken',Hooks.on('deleteToken',token=>{if(token.uuid===this.token?.uuid)this.close();})]);

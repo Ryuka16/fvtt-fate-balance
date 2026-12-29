@@ -2,9 +2,9 @@
 
 **一次框选，批量掷骰，按成败结算。** 命运天平是 Foundry VTT 的中文 D&D 5e 模组。GM 可以在同一张面板里核对目标、调整判定、结算伤害和状态，再把结果发到聊天栏。想给一个角色加状态，右键棋子打开「单体状态」。只想改血量时，直接用画布上的生命浮窗。
 
-适用于 **Foundry VTT 13.351** 和 **dnd5e 5.3.3**。当前版本 **2.4.4**。
+适用于 **Foundry VTT 13.351** 和 **dnd5e 5.3.3**。当前版本 **2.4.5**。
 
-多选改血、聊天卡修正和撤销成功后不再弹通知。遇到冲突时，命运天平会跳过受影响的角色并合并提示。单体状态面板仍会在清除全部状态前请你确认。
+生命浮窗会原地更新血量、进度条和多选成员的数值。普通改血时，你可以继续在点数框输入。多选改血、聊天卡修正和撤销成功后不再弹通知。遇到冲突时，命运天平会跳过受影响的角色并合并提示。单体状态面板仍会在清除全部状态前请你确认。
 
 [安装与升级](#安装与升级) · [单体状态](#单体状态面板) · [生命浮窗](#独立生命浮窗) · [完整使用说明](docs/guide.md) · [版本记录](CHANGELOG.md) · [MIT 许可](LICENSE)
 
@@ -59,7 +59,7 @@
 https://github.com/Ryuka16/fvtt-fate-balance/releases/latest/download/module.json
 ```
 
-[下载 v2.4.4 安装包](https://github.com/Ryuka16/fvtt-fate-balance/releases/download/v2.4.4/lh-status-board.zip) · [查看最新发行版](https://github.com/Ryuka16/fvtt-fate-balance/releases/latest)
+[下载 v2.4.5 安装包](https://github.com/Ryuka16/fvtt-fate-balance/releases/download/v2.4.5/lh-status-board.zip) · [查看最新发行版](https://github.com/Ryuka16/fvtt-fate-balance/releases/latest)
 
 - **手动安装**　解压安装包，将 `module.json`、`scripts`、`styles` 等文件放入 `Data/modules/lh-status-board/`。确认清单路径是 `Data/modules/lh-status-board/module.json`。重启 Foundry，在世界的「管理模组」中启用「命运天平」。
 - **旧版升级**　模组 ID 仍为 `lh-status-board`。先备份旧目录到模组目录之外，退出世界后替换。别同时加载同一模组的两份副本。

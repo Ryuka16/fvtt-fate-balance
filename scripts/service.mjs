@@ -1,6 +1,24 @@
 import {ID,createCatalog,labelOf,safePreferences} from './catalog.mjs';
 
 export const providers=new Map();
+
+// Accept only known, purely numeric updates. Composite changes (including
+// effects or flags from another module) take the normal refresh path.
+function onlyKeys(change,allowed){
+ if(!change||typeof change!=='object')return false;
+ const keys=Object.keys(change).filter(k=>k!=='_id'&&k!=='_stats');
+ return keys.length>0&&keys.every(k=>allowed.includes(k));
+}
+export const motionOnly=change=>onlyKeys(change,['x','y','elevation','rotation']);
+export function hpOnly(change){
+ const attributes=change?.system?.attributes;
+ return onlyKeys(change,['system'])&&onlyKeys(change.system,['attributes'])&&
+  onlyKeys(attributes,['hp'])&&onlyKeys(attributes.hp,['value','temp','tempmax','max']);
+}
+export function statusKey(actor){
+ return JSON.stringify([[...actor.statuses],actor.system.attributes?.exhaustion,
+  Array.from(actor.effects,e=>[e.id,!!e.disabled,!!e.isSuppressed])]);
+}
 const records=[];
 export function log(action,data){records.push({at:new Date().toISOString(),action,...data});if(records.length>80)records.shift();}
 export function diagnostics(){return records.slice();}

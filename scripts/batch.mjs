@@ -146,7 +146,8 @@ export class BatchBoard extends foundry.applications.api.ApplicationV2 {
   const active=document.activeElement;
   const tracked=active?.dataset?.f&&this.root.contains(active)?{field:active.dataset.f,id:active.closest('[data-id]')?.dataset.id,start:active.selectionStart,end:active.selectionEnd}:null;
   this.root.querySelector('.ft-center').innerHTML=view(this);
-  this.sides.render();
+  // The roster has its own hooks. Repainting the center only replaces the HUD toggle.
+  this.sides.syncToggle();
   if(this.done)this.root.querySelectorAll('.q-body button:not([data-q=locate]),.q-body select,.q-body input,.q-tools [data-f=preset],.q-tools [data-q=edit]').forEach(t=>t.disabled=true);
   for(const el of this.root.querySelectorAll('[data-scroll]'))if(scroll[el.dataset.scroll])el.scrollTo(...scroll[el.dataset.scroll]);
   const modal=this.root.querySelector('.q-shade');
@@ -393,6 +394,7 @@ export function readyBatch(){
  Hooks.on('renderChatInput',mount);Hooks.on('renderChatLog',mount);Hooks.on('renderSidebar',mount);
  mount();
  const watch=new MutationObserver(records=>{
+  if(document.getElementById('chat-controls')?.querySelector('.lh-quick-button'))return;
   if(records.some(r=>[...r.addedNodes].some(n=>n.nodeType===1&&(n.id==='chat-controls'||n.querySelector?.('#chat-controls')))))mount();
  });
  watch.observe(document.body,{subtree:true,childList:true});

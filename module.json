@@ -2,7 +2,7 @@
   "id": "lh-status-board",
   "title": "命运天平",
   "description": "跟随框选，按全场或 3D 模板批量检定与豁免，用独立生命浮窗管理血量和死亡豁免，在右栏查看场景怪物，按成败结算伤害和状态，生成可撤销的汇总卡。右键 Token 可管理单体状态、收藏和别名。",
-  "version": "2.4.4",
+  "version": "2.4.5",
   "compatibility": {
     "minimum": "13.351",
     "verified": "13.351",
@@ -33,7 +33,7 @@
   ],
   "url": "https://github.com/Ryuka16/fvtt-fate-balance",
   "manifest": "https://github.com/Ryuka16/fvtt-fate-balance/releases/latest/download/module.json",
-  "download": "https://github.com/Ryuka16/fvtt-fate-balance/releases/download/v2.4.4/lh-status-board.zip",
+  "download": "https://github.com/Ryuka16/fvtt-fate-balance/releases/download/v2.4.5/lh-status-board.zip",
   "readme": "https://github.com/Ryuka16/fvtt-fate-balance/blob/main/README.md",
   "license": "https://github.com/Ryuka16/fvtt-fate-balance/blob/main/LICENSE",
   "changelog": "https://github.com/Ryuka16/fvtt-fate-balance/blob/main/CHANGELOG.md",

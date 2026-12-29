@@ -1,5 +1,18 @@
 import assert from 'node:assert/strict';
 import {LifeHud} from '../scripts/life.mjs';
+import {hpOnly,motionOnly,statusKey} from '../scripts/service.mjs';
+const hpPatch={_id:'t',system:{attributes:{hp:{value:22,temp:2}}}};
+assert.ok(hpOnly(hpPatch));
+assert.ok(!hpOnly({system:{attributes:{hp:{value:22},exhaustion:2}}}));
+assert.ok(!hpOnly({...hpPatch,effects:[]}));
+assert.ok(!hpOnly({system:{attributes:{hp:{other:1}}}}));
+assert.ok(!hpOnly({}));
+assert.ok(motionOnly({_id:'t',x:1,y:2,elevation:3}));
+assert.ok(!motionOnly({x:1,hidden:true}));
+const dummy={statuses:new Set(),system:{attributes:{}},effects:[]};
+const key=statusKey(dummy);
+dummy.statuses.add('unconscious');
+assert.notEqual(key,statusKey(dummy));
 const log=[];
 globalThis.game={user:{isGM:true},modules:new Map()};
 globalThis.ui={notifications:{warn:s=>log.push(s),info:s=>log.push(s)}};

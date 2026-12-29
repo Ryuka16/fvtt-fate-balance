@@ -1,6 +1,6 @@
 import {ID,escape as h} from './catalog.mjs';
 import {gm,checkLinks} from './checks.mjs';
-import {assertOwner} from './service.mjs';
+import {assertOwner,motionOnly} from './service.mjs';
 import {vitals,editVital} from './vitals.mjs';
 
 const ico=id=>`<i class="fa-solid fa-${id}" aria-hidden="true"></i>`;
@@ -13,28 +13,74 @@ const unique=ds=>[...new Map([...ds].reverse().map(d=>[d.actor.uuid,d])).values(
 
 const board=()=>foundry.applications.instances.get('lh-status-batch');
 const labelOf=v=>v.dead?'已死亡':v.stable?'已稳定':v.hp<=0?'濒死':'';
-function markup(d,selection,last,expanded,pinned){
- const tools=(show=true)=>`<div class="fl-tools">
-  ${show?btn('expand',ico(expanded?'chevron-up':'chevron-down'),expanded?'收起详细操作':'展开临时生命、上限与死亡豁免'):''}
-  ${btn('dismiss',ico('xmark'),'关闭生命浮窗，在命运天平顶部点心跳图标恢复')}</div>`;
- if(!selection.length)return `<div class="fl-head fl-empty" data-drag title="拖动浮窗 · 选中场景角色后自动展开">${ico('grip-vertical')}${ico('heart-pulse')}<strong>生命管理</strong>${tools(false)}</div>`;
- const group=!d,targets=unique(selection),a=d?.actor;
+// Keep layout decisions separate from the mutable numbers. Never retain live
+// document references in the previous snapshot used for comparisons.
+function snapshot(d,targets,last,expanded,pinned){
+ if(!targets.length)return {layout:'idle'};
+ const group=!d,a=d?.actor;
  const members=group?targets.map(x=>({x,v:vitals(x.actor)})):[];
  const sum=key=>members.reduce((s,m)=>s+m.v[key],0);
  const shared=key=>members.every(m=>m.v[key]===members[0].v[key])?members[0].v[key]:'';
  const v=group?{hp:sum('hp'),max:sum('max'),temp:shared('temp'),tempmax:shared('tempmax')}:vitals(a);
  const reserve=group?sum('temp'):v.temp;
- const opt=`<option value="all" ${group?'selected':''}>全体 · ${targets.length} 名</option>`+targets.map(x=>`<option value="${x.id}" ${x===d?'selected':''}>${h(x.name)}</option>`).join('');
- const stat=(op,label,count)=>`<div class="fl-pips ${op}"><span>${label}</span>${[1,2,3].map(i=>btn(op,'',label+' '+i+' 次，重复点末格减一',i<=count?'marked':'',i,!!v.hp)).join('')}</div>`;
- const temp=(op,label)=>`<div class="fl-addon"><label>${label}</label><div>${btn('minus',ico('minus'),label+'减去输入点数','',op)}<input type="number" data-temp="${op}" step="1" value="${v[op]}" placeholder="各异" title="直接填写${label}后回车或点勾" aria-label="${label}">${btn('plus',ico('plus'),label+'加上输入点数','',op)}${btn('set',ico('check'),'设定'+label,'ft-i',op)}</div></div>`;
  const label=group?'':labelOf(v);
  const percent=Math.max(0,Math.min(100,100*v.hp/(v.max||1)));
  const hue=v.hp<=0?'empty':percent<=25?'low':percent<=50?'worn':'good';
+ const layout=JSON.stringify([targets[0].parent.id,d?.id,expanded,pinned,label,!!reserve,
+  expanded&&[v.dies,v.dead,v.success,v.failure,v.used,v.block,!!v.hp],
+  targets.map((x,i)=>[x.id,x.actor.uuid,x.name,picture(x),group&&expanded&&!!members[i].v.temp])]);
+ return {layout,v,last,percent,hue,reserve,expanded,rows:expanded?members.map(m=>m.v):[]};
+}
+function patchNumbers(box,prev,next){
+ if(!next.v)return;
+ const {v,reserve,percent,hue,expanded,rows}=next,old=prev.v;
+ const meter=box.querySelector('.fl-meter');
+ if(v.hp!==old.hp){
+  box.querySelector('.fl-numbers b').firstChild.data=String(v.hp);
+  meter.setAttribute('aria-valuenow',v.hp);
+ }
+ if(v.max!==old.max)box.querySelector('.fl-numbers span').firstChild.data='/ '+v.max;
+ if(Math.max(1,v.max,v.hp)!==Math.max(1,old.max,old.hp))
+  meter.setAttribute('aria-valuemax',Math.max(1,v.max,v.hp));
+ if(percent!==prev.percent)meter.querySelector('i').style.width=percent+'%';
+ if(hue!==prev.hue)meter.className='fl-meter '+hue;
+ if(reserve!==prev.reserve)box.querySelector('.fl-numbers em').firstChild.data='+'+reserve;
+ if(reserve&&(reserve!==prev.reserve||v.max!==old.max))
+  meter.querySelector('u').style.width=Math.min(100,100*reserve/(v.max||1))+'%';
+ if(next.last!==prev.last)box.querySelector('[data-rail=undo-hp]').disabled=!next.last;
+ if(!expanded)return;
+ for(const key of ['temp','tempmax'])if(old[key]!==v[key]){
+  const field=box.querySelector('[data-temp="'+key+'"]');
+  field.defaultValue=field.value=String(v[key]);
+ }
+ let cells;
+ rows.forEach((row,i)=>{
+  const before=prev.rows[i];
+  if(before.hp===row.hp&&before.max===row.max&&before.temp===row.temp)return;
+  cells??=box.querySelectorAll('.fl-person b');
+  if(before.hp!==row.hp||before.max!==row.max)cells[i].firstChild.data=row.hp+' / '+row.max;
+  if(before.temp!==row.temp)cells[i].querySelector('small').firstChild.data=' +'+row.temp;
+ });
+}
+function markup(d,targets,last,expanded,pinned,state){
+ const tools=(show=true)=>`<div class="fl-tools">
+  ${show?btn('expand',ico(expanded?'chevron-up':'chevron-down'),expanded?'收起详细操作':'展开临时生命、上限与死亡豁免'):''}
+  ${btn('dismiss',ico('xmark'),'关闭生命浮窗，在命运天平顶部点心跳图标恢复')}</div>`;
+ if(!targets.length)return `<div class="fl-head fl-empty" data-drag title="拖动浮窗 · 选中场景角色后自动展开">${ico('grip-vertical')}${ico('heart-pulse')}<strong>生命管理</strong>${tools(false)}</div>`;
+ const group=!d,a=d?.actor;
+ const {v,reserve,percent,hue}=state;
+ const label=group?'':labelOf(v);
+ const opt=`<option value="all" ${group?'selected':''}>全体 · ${targets.length} 名</option>`+targets.map(x=>`<option value="${x.id}" ${x===d?'selected':''}>${h(x.name)}</option>`).join('');
+ const stat=(op,label,count)=>`<div class="fl-pips ${op}"><span>${label}</span>${[1,2,3].map(i=>btn(op,'',label+' '+i+' 次，重复点末格减一',i<=count?'marked':'',i,!!v.hp)).join('')}</div>`;
+ const temp=(op,label)=>`<div class="fl-addon"><label>${label}</label><div>${btn('minus',ico('minus'),label+'减去输入点数','',op)}<input type="number" data-temp="${op}" step="1" value="${v[op]}" placeholder="各异" title="直接填写${label}后回车或点勾" aria-label="${label}">${btn('plus',ico('plus'),label+'加上输入点数','',op)}${btn('set',ico('check'),'设定'+label,'ft-i',op)}</div></div>`;
  const title=group?'全体 · '+targets.length+' 名':d.name;
- const list=members.map(({x,v})=>btn('individual',`${face(x)}<span>${h(x.name)}</span><b>${v.hp} / ${v.max}${v.temp?`<small> +${v.temp}</small>`:''}</b>`,'仅调整 '+x.name,'fl-person',x.id)).join('');
+ const list=state.rows.map((v,i)=>{
+  const x=targets[i];
+  return btn('individual',`${face(x)}<span>${h(x.name)}</span><b>${v.hp} / ${v.max}${v.temp?`<small> +${v.temp}</small>`:''}</b>`,'仅调整 '+x.name,'fl-person',x.id);
+ }).join('');
  const badge=group?`<span class="fl-avatar">${ico('users')}</span>`:btn('sheet',face(d),'打开'+d.name+'角色卡','fl-avatar');
  const picker=targets.length>1?`<div class="fl-picker"><select data-life title="${h(title)} · 切换调整对象" aria-label="生命调整对象">${opt}</select>${ico('caret-down')}</div>`:`<strong title="${h(title)}">${h(title)}</strong>`;
- return `<div class="fl-shell" data-uuid="${h(a?.uuid||'')}" data-token="${d?.id??'all'}" data-scene="${selection[0].parent.id}">
+ return `<div class="fl-shell" data-uuid="${h(a?.uuid||'')}" data-token="${d?.id??'all'}" data-scene="${targets[0].parent.id}">
   <div class="fl-head" data-drag>
    <i class="fa-solid fa-grip-vertical" title="拖动生命浮窗"></i>${badge}
    <div class="fl-info">
@@ -97,10 +143,29 @@ export class LifeHud{
   box.setAttribute('aria-label','命运天平 · 生命管理');
   document.body.append(box);
   this.listen(box);
-  for(const event of ['controlToken','updateToken','deleteToken','canvasReady','updateActor','updateActorDelta','createActiveEffect','deleteActiveEffect','updateActiveEffect','updateCombat','deleteCombat'])
-   Hooks.on(event,()=>this.schedule());
+  for(const event of ['controlToken','deleteToken','canvasReady'])Hooks.on(event,()=>this.schedule());
+  Hooks.on('updateToken',(doc,change)=>{
+   if(this.enabled&&!motionOnly(change)&&canvas.tokens?.controlled?.some(t=>t.document===doc))this.schedule();
+  });
+  for(const event of ['updateActor','updateActorDelta','createActiveEffect','deleteActiveEffect','updateActiveEffect']){
+   Hooks.on(event,doc=>{
+    if(!this.enabled||!canvas.tokens?.controlled?.length)return;
+    const parent=event==='updateActor'?doc:doc.parent;
+    const actor=parent?.documentName==='Actor'?parent:parent?.actor;
+    // Base actor changes can propagate to synthetic actors on the same sheet.
+    if(!actor||canvas.tokens.controlled.some(t=>t.actor===actor||t.actor?.uuid===actor.uuid||
+     !actor.isToken&&t.document.actorId===actor.id))this.schedule();
+   });
+  }
+  for(const event of ['updateCombat','deleteCombat'])Hooks.on(event,()=>{
+   if(canvas.tokens?.controlled?.length)this.schedule();
+  });
   Hooks.on('canvasTearDown',()=>{this.cancelDrag();this.lifeSignature=null;this.showEmpty=false;this.changes.clear();this.groupUndo=null;this.conceal();});
   window.addEventListener('resize',()=>this.place());
+  if(typeof ResizeObserver==='function'){
+   this.sizeObserver=new ResizeObserver(()=>{if(!this.drag&&!box.hidden)this.place();});
+   this.sizeObserver.observe(box);
+  }
   this.enable(game.settings.get(ID,'lifeAuto'));
  }
  enable(value){
@@ -133,7 +198,7 @@ export class LifeHud{
  render(){
   const box=this.lifeBox;
   if(!box)return;
-  if(!this.enabled||!game.user.isGM){this.conceal();box.classList.remove('fl-replace');this.healthMarkup=null;return;}
+  if(!this.enabled||!game.user.isGM){this.conceal();box.classList.remove('fl-replace');this.snapshot=null;return;}
   box.classList.toggle('fl-replace',game.settings.get(ID,'lifeReplace')&&!!game.modules.get('always-hp')?.active);
   if(this.drag||this.lock)return;
   const selected=picks(),targets=unique(selected),key=signature(selected);
@@ -142,21 +207,28 @@ export class LifeHud{
    this.current=targets.length>1?'all':targets[0]?.id;
   if(selected.length)this.showEmpty=false;
   this.lifeSignature=key;
-  if(!selected.length&&!this.pinned&&!this.showEmpty){this.conceal();this.healthMarkup=null;return;}
+  if(!selected.length&&!this.pinned&&!this.showEmpty){this.conceal();this.snapshot=null;return;}
   const d=targets.find(t=>t.id===this.current);
-  const html=markup(d,selected,d?this.changes.has(d.actor.uuid):this.groupUndo?.key===key,this.expanded,this.pinned);
+  const last=d?this.changes.has(d.actor.uuid):this.groupUndo?.key===key;
+  const state=snapshot(d,targets,last,this.expanded,this.pinned);
+  const rebuild=box.hidden||state.layout!==this.snapshot?.layout;
+  if(!rebuild){
+   patchNumbers(box,this.snapshot,state);this.snapshot=state;
+   if(!box.hasAttribute('popover')||box.matches(':popover-open'))return;
+  }
   if(!this.position){
    const old=document.getElementById('always-hp')?.getBoundingClientRect();
    this.position=old?.width?{x:old.left,y:old.top}:{x:Math.max(110,Math.round(innerWidth*.13)),y:80};
   }
-  if(html!==this.healthMarkup){
+  if(rebuild){
    const field=box.querySelector('[data-points]'),focus=document.activeElement===field;
    const list=box.querySelector('.fl-members>div+div'),top=list?.scrollTop||0;
-   this.healthMarkup=html;box.innerHTML=html;
+   box.innerHTML=markup(d,targets,last,this.expanded,this.pinned,state);
    const points=box.querySelector('[data-points]');
    if(points){points.value=this.amount||'1';if(focus&&!changed)points.focus({preventScroll:true});}
    const scroll=box.querySelector('.fl-members>div+div');if(scroll&&!changed)scroll.scrollTop=top;
   }
+  this.snapshot=state;
   box.classList.toggle('fl-idle',!selected.length);
   box.hidden=false;
   // A manual, non-modal popover stays above Foundry windows without swallowing canvas input.
@@ -267,8 +339,11 @@ export class LifeHud{
    const {action,value}=this.plan(a,op,k);
    const next=await editVital(a,action,value,this.changes.get(a.uuid));
    if(next)this.changes.set(a.uuid,next);else this.changes.delete(a.uuid);
-   this.healthMarkup=null;
-  }finally{this.lock=false;this.lifeBox.removeAttribute('aria-busy');this.render();}
+  }finally{
+   this.lock=false;this.lifeBox.removeAttribute('aria-busy');this.render();
+   const field=this.lifeBox.querySelector('[data-points]');
+   if(field&&field.value===''&&!field.validity.badInput)field.value=this.amount='1';
+  }
  }
  points(){
   // A number input can also report an empty value for incomplete text like "-".
@@ -331,7 +406,7 @@ export class LifeHud{
    else if(undo)this.groupUndo=null;
    const msg=(undo?'已撤销 ':'已调整 ')+changed+' 名角色';
    if(errors.length)ui.notifications.warn(msg+'，跳过 '+errors.length+' 名。'+errors[0]);
-  }finally{this.lifeBox.inert=false;this.healthMarkup=null;}
+  }finally{this.lifeBox.inert=false;}
  }
 }
 export const lifeHud=new LifeHud();
