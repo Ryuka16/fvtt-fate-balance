@@ -331,7 +331,6 @@ export class LifeHud{
    else if(undo)this.groupUndo=null;
    const msg=(undo?'已撤销 ':'已调整 ')+changed+' 名角色';
    if(errors.length)ui.notifications.warn(msg+'，跳过 '+errors.length+' 名。'+errors[0]);
-   else ui.notifications.info(msg);
   }finally{this.lifeBox.inert=false;this.healthMarkup=null;}
  }
 }

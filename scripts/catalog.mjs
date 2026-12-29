@@ -1,5 +1,5 @@
 export const ID='lh-status-board';
-export const VERSION='2.4.3';
+export const VERSION='2.4.4';
 export const GROUPS=[
   {id:'control',name:'控制与异常',short:'控制',icon:'fa-bolt'},
   {id:'action',name:'行动与防御',short:'行动',icon:'fa-shield-halved'},

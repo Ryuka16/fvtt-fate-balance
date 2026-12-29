@@ -99,7 +99,9 @@ function preview(el,t){
   node.textContent=dirty?`待应用　${t.raw} → ${v.value} ${damageNames[v.type]}（抗性前）`:hp+temp;
  }catch(e){node.textContent=e.message;}
 }
+const instruction='全体设置 · 调整后点「应用」';
 function setDraft(b,key,patch){
+ b.tuneSummary='';
  const list=key==='all'?b.rows:[b.rows[Number(key)]];
  if(key==='all')Object.assign(b.allDraft,patch);
  for(const row of list)if(row?.tune)Object.assign(row.tune.draft,patch);
@@ -113,7 +115,7 @@ export function attachTuning(card,b,commit){
  const header=card.querySelector('header');
  const toolbar=document.createElement('section');toolbar.className='lqs-all';
  toolbar.innerHTML=`<button type="button" class="lqs-toggle" aria-expanded="${!b.folded}"><i class="fa-solid fa-sliders"></i> 调整生命 · ${editable.length} 人 <i class="fa-solid fa-angle-${b.folded?'down':'up'}"></i></button>
- <div class="lqs-all-controls"><div class="lqs-instruction">全体设置 · 调整后点「应用」</div>${control('all',b.allDraft)}</div>`;
+ <div class="lqs-all-controls"><div class="lqs-instruction" role="status"></div>${control('all',b.allDraft)}</div>`;
  header.after(toolbar);
  const displayed=b.rows.filter(r=>!r.hidden||b.visibility==='gm');
  const els=card.querySelectorAll('.lqs-result');
@@ -128,15 +130,21 @@ export function attachTuning(card,b,commit){
   if(!target)continue;
   target.insertAdjacentHTML('beforeend',control(i,t.draft,t.off));
  }
- const refresh=()=>{
+ const refresh=editing=>{
+  const tip=toolbar.querySelector('.lqs-instruction');
+  tip.textContent=b.tuneSummary||instruction;
   for(const el of card.querySelectorAll('[data-scope]')){
    const key=el.dataset.scope,all=key==='all',t=all?null:b.rows[Number(key)].tune;
    const draft=all?b.allDraft:t.draft;
    const field=el.querySelector('input');
-   if(document.activeElement!==field)field.value=String(draft.offset);
+   if(field!==editing&&document.activeElement!==field)field.value=String(draft.offset);
    el.querySelector('select').value=draft.mode;
    if(!all)preview(el,t);
   }
+  // Keep an invalid group offset out of each row and explain it only once.
+  const invalid=card.querySelector('[data-tune="offset"]:invalid');
+  for(const apply of card.querySelectorAll('[data-adjust="apply"]'))apply.disabled=!!invalid;
+  if(invalid)tip.textContent='修正值须为 −9999 至 +9999 的整数。';
  };
  refresh();
  toolbar.querySelector('.lqs-toggle').onclick=e=>{
@@ -149,6 +157,7 @@ export function attachTuning(card,b,commit){
   el.onkeydown=e=>{e.stopPropagation();if(e.key==='Enter'&&e.target.matches('input')){e.preventDefault();el.querySelector('[data-adjust=apply]').click();}};
   el.oninput=e=>{
    const k=e.target.dataset.tune;if(!k)return;e.stopPropagation();
+   if(k==='offset'&&!e.target.validity.valid){refresh(e.target);return;}
    const value=k==='mode'?e.target.value:e.target.value===''?0:Number(e.target.value);
    setDraft(b,key,{[k]:value});refresh();
   };

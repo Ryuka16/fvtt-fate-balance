@@ -123,7 +123,7 @@ export class BatchBoard extends foundry.applications.api.ApplicationV2 {
   window.addEventListener('resize',()=>this.sides.resize(),{signal:this.events.signal});
   this.sides.resize();
   on('pointerdown',e=>{if(pref().pin&&e.target.closest('.window-header')&&!e.target.closest('button,a,.header-control')){e.preventDefault();e.stopImmediatePropagation();}},true);
-  on('keydown',e=>{if(e.key==='Escape'&&(this.browse||this.extra||this.pickType||this.editing)){e.preventDefault();e.stopImmediatePropagation();this.browse=false;this.extra=false;this.pickType=false;this.editing='';this.paint();return;}if(e.target.matches('input,select'))e.stopPropagation();});
+  on('keydown',e=>{if(e.key==='Escape'&&(this.browse||this.extra||this.pickType||this.editing)){e.preventDefault();e.stopImmediatePropagation();this.browse=false;this.extra=false;this.pickType=false;this.editing='';this.error='';this.paint();return;}if(e.target.matches('input,select'))e.stopPropagation();});
   on('input',e=>{const t=e.target;if(!t.dataset.f||!t.matches('input:not([type=checkbox])')||this.busy)return;this.input(t);});
   on('change',e=>{const t=e.target;if(!t.dataset.f||!t.matches('select,input[type=checkbox]'))return;this.run(()=>this.change(t));});
   on('click',e=>{
@@ -167,8 +167,17 @@ export class BatchBoard extends foundry.applications.api.ApplicationV2 {
   if(this.busy||this.sides.lock)return;this.busy=true;this.error='';this.status='';
   const core=this.root?.querySelector('.q-root');if(core)core.inert=true;
   try{gm();await fn();}
-  catch(e){this.error=e.message;console.warn(ID,e);if(e.message.length>26)notify(e);}
-  finally{this.busy=false;if(this.pendingSelection)this.applySelection();this.paint();}
+  catch(e){this.error=e.message;console.warn(ID,e);}
+  finally{
+   this.busy=false;
+   const failure=this.error;
+   if(this.pendingSelection)this.applySelection();
+   if(failure)this.error=failure;
+   if(this.error&&(this.minimized||this.closed||!this.root?.isConnected)){
+    ui.notifications.warn(this.error);this.error='';
+   }
+   this.paint();
+  }
  }
  input(t){
   if(this.done){this.status='本批已完成，请点「新一批」。';this.paint();return;}
@@ -209,7 +218,10 @@ export class BatchBoard extends foundry.applications.api.ApplicationV2 {
    case 'preset':{
     this.preset=v;this.editing='';
     const data=presetList().find(p=>p.id===v);if(!data)return;
-    this.c={...defaults(),...clone(data.config)};this.reset();this.browse=false;this.extra=false;this.pickType=false;this.bind();return;
+    this.c={...defaults(),...clone(data.config)};
+    if(!this.c.origin){this.c.bind=false;this.exclude=false;}
+    this.reset();this.browse=false;this.extra=false;this.pickType=false;this.bind();
+    if(this.follow)this.applySelection(true);return;
    }
    case 'visibility':this.visibility=v;return saveUI({visibility:v});
    case 'targets':if(!this.done&&v){this.grab(game.users.get(v).targets,false,true);this.follow=false;this.status='名单已固定 · 玩家标靶';}return;
@@ -226,7 +238,7 @@ export class BatchBoard extends foundry.applications.api.ApplicationV2 {
   }
   c[k]=v;
   if(k==='damage'&&v)this.focusKey='amount';
-  if(k==='timed'){this.extra=v;if(v)this.focusKey='note';}
+  if(k==='timed')this.extra=false;
  }
  async presets(op){
   const list=clone(presetList()),i=list.findIndex(x=>x.id===this.preset);
@@ -275,9 +287,9 @@ export class BatchBoard extends foundry.applications.api.ApplicationV2 {
    case 'type':c.type=k;c.damage=true;this.pickType=false;this.focusKey='amount';return;
    case 'pick-type':this.pickType=!this.pickType;return;
    case 'close-extra':this.extra=false;return;
-   case 'extra':this.extra=!this.extra;return;
+   case 'extra':this.extra=c.timed&&!this.extra;if(this.extra)this.focusKey='note';return;
    case 'ability':if(c.ability!==k){c.ability=k;this.reset();}return;
-   case 'last':case 'dc':c.dc=op==='last'?(pref().dc??15):spellDC(source(k));c.bind=false;if(k)c.origin=k;
+   case 'last':case 'dc':c.dc=op==='last'?(pref().dc??15):spellDC(source(k));c.bind=false;if(k){c.origin=k;if(this.follow&&this.exclude)this.applySelection(true);}
     for(const row of this.rows){row.lr=false;row.manual=null;row.override=null;}return;
    case 'grab':{
     if(k==='controlled'){

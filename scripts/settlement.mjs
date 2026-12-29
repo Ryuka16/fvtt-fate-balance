@@ -260,7 +260,6 @@ export async function undo(b=latest()){
   if(m)await m.update({content:renderCard(b)});
   Hooks.callAll('lhBoardUndo',b.id);
   if(failed.length)err('已跳过冲突项 · '+failed.join('、'));
-  ui.notifications.info('已撤销 · '+b.title);
  }finally{locked=false;}
 }
 async function revise(b,scope,reverseHP){
@@ -271,6 +270,9 @@ async function revise(b,scope,reverseHP){
  locked=true;
  try{
   const result=await correctRows(b,scope,reverseHP);
+  // Render only in this GM's controls, never in the shared message.
+  b.tuneSummary=scope==='all'&&!result.failures.length
+   ?(reverseHP?'已撤回':'已应用')+' · 变化 '+result.changed+' 人，未变化 '+result.unchanged+' 人':'';
   const content=renderCard(b);
   if(m.content!==content)await m.update({content});
   // A public brief does not change when only HP changes. Refresh local controls in both chat surfaces.
@@ -282,7 +284,6 @@ async function revise(b,scope,reverseHP){
   }
   Hooks.callAll('lhBoardAdjusted',b.id);
   if(result.failures.length)err('已跳过 '+result.failures.join('、'));
-  if(scope==='all')ui.notifications.info((reverseHP?'撤回生命变化':'应用调整')+' · '+result.changed+' 人，未变化 '+result.unchanged+' 人');
  }finally{locked=false;}
 }
 export function addUndo(message,el){

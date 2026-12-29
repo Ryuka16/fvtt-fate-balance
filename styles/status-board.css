@@ -150,6 +150,8 @@
 .lh-qs .q-root input[type=checkbox]::before,.lh-qs .q-root input[type=checkbox]::after{content:none}
 .lh-qs .q-root .q-check{font-size:12px;cursor:pointer;gap:4px;color:#5a4732}
 .lh-qs .q-root .q-check:has(:checked){color:var(--wine)}
+.lh-qs .q-root .q-check:has(:disabled){opacity:.58;cursor:not-allowed}
+.lh-qs .q-dialog-error,.lh-qs .q-info.danger{white-space:normal;overflow-wrap:anywhere;max-height:4.2em;overflow:auto}
 .lh-qs .q-root .q-space{flex:1}
 .lh-qs .q-root .grow{flex:1;width:0;min-width:90px}
 .lh-qs .q-root .wrap{flex-wrap:wrap}

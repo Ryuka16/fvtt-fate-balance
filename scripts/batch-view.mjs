@@ -8,7 +8,7 @@ const options=(items,value)=>Object.entries(items).map(([k,n])=>`<option value="
 const sel=(key,items,value,title='',cls='')=>`<select data-f="${key}" class="${cls}" title="${h(title)}" aria-label="${h(title||key)}">${options(items,value)}</select>`;
 const btn=(act,label,k='',cls='',title='',disabled=false)=>`<button type="button" data-q="${act}" data-key="${h(k)}" class="${cls}" ${['ability','kind','type','status','rule','skill','pin','dice'].includes(act)?`aria-pressed="${cls.split(' ').includes('on')}"`:''} ${title?`title="${h(title)}" aria-label="${h(title)}"`:''} ${disabled?'disabled':''}>${label}</button>`;
 const input=(key,val,placeholder,more='')=>`<input data-f="${key}" value="${h(val)}" placeholder="${h(placeholder)}" aria-label="${h(placeholder)}" autocomplete="off" ${more}>`;
-const check=(key,on,label)=>`<label class="q-check"><input data-f="${key}" type="checkbox" ${on?'checked':''}>${label}</label>`;
+const check=(key,on,label,disabled=false)=>`<label class="q-check" ${disabled?'title="请先选择来源角色"':''}><input data-f="${key}" type="checkbox" ${on?'checked':''} ${disabled?'disabled':''}>${label}</label>`;
 const art={str:'strength',dex:'dexterity',con:'constitution',int:'intelligence',wis:'wisdom',cha:'charisma'};
 const sigil=(dir,id)=>`<img src="systems/dnd5e/icons/svg/${dir}/${id}.svg" alt="">`;
 const abilityGrid=c=>`<div class="q-abilities">${Object.entries(abilities).map(([k,v])=>btn('ability',sigil('abilities',art[k])+`<span>${v}</span>`,k,k===c.ability?'on':'' )).join('')}</div>`;
@@ -29,7 +29,7 @@ function targets(app){
  for(const u of [...game.users].filter(u=>u.active&&u.targets.size).sort((a,b)=>Number(b.character?.uuid===turnActor()?.uuid)-Number(a.character?.uuid===turnActor()?.uuid)||(app.recent.get(b.id)??0)-(app.recent.get(a.id)??0)))users[u.id]=u.name+' · '+u.targets.size;
  return `<div class="q-line q-targets"><strong>目标 <b>${rows.length}</b></strong>
  ${btn('grab',app.follow&&!app.done?'跟随框选':'框选','controlled',app.follow&&!app.done?'on':'',app.follow?'正在同步画布选择，点击固定名单':'点击跟随当前画布选择')}${btn('grab','全场','scene')}${btn('grab',ico('plus')+'追加','add','', '追加当前框选')}${sel('targets',users,'','抓取在线用户当前标靶')}
- ${btn('grab','最近模板','template','','取最近放置的模板 · 按楼层筛选，3D 模式同时判断体积和高度')}<span class="q-space"></span>${check('enemy',app.enemy,'仅敌对')}${check('exclude',app.exclude,'排除来源')}
+ ${btn('grab','最近模板','template','','取最近放置的模板 · 按楼层筛选，3D 模式同时判断体积和高度')}<span class="q-space"></span>${check('enemy',app.enemy,'仅敌对')}${check('exclude',app.exclude,'排除来源',!app.exclude&&!source(c.origin))}
  ${btn('clear',ico('xmark'),'','icon','清空名单')}</div>`;
 }
 function row(r,i,app){
@@ -85,12 +85,12 @@ function extras(app){
  ${check('link',c.link,'同步解除本次新挂状态')}</div>
  <small>留空规则可作便签。力竭、叠层和原有状态单独管理。自动到期需 Times Up，攻击与重豁免需 Midi / DAE。</small>`;
 }
-function overlay(title,close,body,wide=false){
- return `<div class="q-shade"><section role="dialog" aria-modal="true" aria-label="${title}" class="q-sheet ${wide?'wide':''}">
- <div class="q-line q-sheet-head"><strong>${title}</strong><span class="q-space"></span>${btn(close,ico('xmark'),'','icon','关闭')}</div>${body}</section></div>`;
-}
 function overlays(app){
  const {c}=app;
+ function overlay(title,close,body,wide=false){
+ return `<div class="q-shade"><section role="dialog" aria-modal="true" aria-label="${title}" class="q-sheet ${wide?'wide':''}">
+ <div class="q-line q-sheet-head"><strong>${title}</strong><span class="q-space"></span>${btn(close,ico('xmark'),'','icon','关闭')}</div>${app.error?`<div class="danger q-dialog-error" role="alert">${h(app.error)}</div>`:''}${body}</section></div>`;
+ }
  if(app.editing)return overlay('常用预设','cancel',`<div class="q-line">${input('presetName',app.presetName,'预设名称','maxlength="48" class="grow"')}${btn('store',app.editing==='new'?'保存':'覆盖配置','','primary')}</div>${app.editing==='edit'?`<div class="q-line">${btn('rename','仅改名')+btn('up','上移')+btn('down','下移')}<span class="q-space"></span>${btn('delete',app.confirmDelete?'确认删除':'删除','','danger')}</div>`:''}`);
  if(app.browse)return overlay('状态图鉴','directory',`<div class="q-line">${ico('magnifying-glass')}${input('query',app.query,'搜索中文别名、原名、状态 ID 或 CE','class="grow" type="search"')}${sel('filter',{'':'全部来源',status:'注册状态',ce:'CE 效果'},app.filter,'目录来源')}${btn('refresh',ico('rotate'),'','icon','刷新目录')}</div>
  <div class="q-library" data-scroll="library">${filtered(app)}</div>
@@ -131,6 +131,7 @@ export function view(app){
  const quick=!direct&&rows.length&&rows.every(r=>!r.result)&&!c.keys.length&&!c.timed&&!c.damage;
  const btnText=app.done?'本批已完成':quick?'掷骰并汇总':direct||c.keys.length||c.timed||c.damage||rows.some(r=>r.lr)?'结算并汇总':'发送汇总';
  const latestBatch=latest(),pending=rows.filter(r=>!r.result).length;
+ const modal=overlays(app),error=modal?'':app.error;
  return `<div class="q-root" aria-busy="${app.busy}">
  <header class="q-line q-tools">
  ${app.sides?'<button type="button" class="icon" data-rail="life" title="生命浮窗" aria-label="生命浮窗">'+ico('heart-pulse')+'</button>':''}
@@ -148,7 +149,7 @@ export function view(app){
  ${direct?`<div class="q-direct">${ico('wand-magic-sparkles')}<strong>直接结算</strong><span>勾选右侧角色，选择状态、伤害或治疗即可应用。</span></div>`:c.kind==='skill'?skillGrid(c):abilityGrid(c)}
  ${direct?'':`<div class="q-dc"><label>难度等级 <b>DC</b>${input('dc',c.dc,'DC','type="number" min="0" max="999"')}</label>
  <div class="q-line">${dcBtn('回合',turnActor())}${dcBtn('玩家',chatActor())}${btn('last','上次 '+(p.dc??15),'','mini')}</div></div>`}
- <div class="q-line q-source">${sel('origin',origins(c),c.origin,'来源角色','q-origin')}${direct?'':check('bind',c.bind,'跟随 DC')}</div>
+ <div class="q-line q-source">${sel('origin',origins(c),c.origin,'来源角色','q-origin')}${direct?'':check('bind',c.bind,'跟随 DC',!c.bind&&!Number.isFinite(spellDC(source(c.origin))))}</div>
  ${direct?'':`<div class="q-line q-action">${btn('roll',ico('dice-d20')+' '+(pending===rows.length?'批量掷骰':pending?'补掷':'重掷全部')+' · '+(pending||rows.length),'','primary','',!rows.length||app.done)}${btn('reset',ico('arrow-rotate-left'),'','icon','重置骰果')}</div>`}
  </section>
  <section class="q-roster">${targets(app)}
@@ -157,6 +158,6 @@ export function view(app){
  ${btn('all','全选','','text')}${btn('none','全不选','','text')}${direct?'':btn('auto','按规则','','text','清除手动勾选，恢复默认对象和成功减半等规则')}</div></section></div>
  ${settlement(app)}</div>
  <footer class="q-line">${btn('undo',ico('rotate-left')+' 撤销上次','','text',latestBatch?.title??'暂无可撤销的结算',!latestBatch)}
- <span class="q-info ${app.error?'danger':''}" role="status" title="${h(app.error||app.status)}">${h(app.error||app.status||describe(c))}</span>
- ${btn('new','新一批','','secondary')}${btn('settle',ico(quick?'dice-d20':'check')+' '+btnText,'','primary','',!rows.length||(!ready&&!quick)||app.done)}</footer>${overlays(app)}</div>`;
+ <span class="q-info ${error?'danger':''}" role="status" title="${h(error||app.status)}">${h(error||app.status||describe(c))}</span>
+ ${btn('new','新一批','','secondary')}${btn('settle',ico(quick?'dice-d20':'check')+' '+btnText,'','primary','',!rows.length||(!ready&&!quick)||app.done)}</footer>${modal}</div>`;
 }

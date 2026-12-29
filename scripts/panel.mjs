@@ -70,7 +70,12 @@ export class StatusBoard extends foundry.applications.api.ApplicationV2 {
     if(this.working)return;this.working=true;this.error='';const actor=this.actor;
     this.element?.querySelectorAll('.lsb-status,.lsb-stepper button,.lsb-chip,.lsb-clear').forEach(n=>n.disabled=true);
     try{await action();this.feedback=message;log('action',{actor:actor.uuid,message});}
-    catch(error){this.error=error.message;log('action-error',{actor:actor.uuid,message:error.message,stack:error.stack});ui.notifications.error(error.message);}
+    catch(error){
+      log('action-error',{actor:actor.uuid,message:error.message,stack:error.stack});
+      const next=this.nextTarget;
+      if(this.closed||this.minimized||next&&(next.actor!==actor||next.token!==this.token))ui.notifications.error(error.message);
+      else this.error=error.message;
+    }
     finally{
       this.working=false;this.pendingRefresh=false;
       const pending=this.nextTarget;this.nextTarget=null;
