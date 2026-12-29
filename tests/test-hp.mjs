@@ -17,7 +17,22 @@ function make(id,linked){
 }
 const linked=make('link',true),a=make('a',false),b=make('b',false),c=make('c',false);
 b.actor.system.attributes.hp.value=48;b.actor.system.attributes.hp.temp=0;
-const bar=new LifeHud({},{});bar.lifeBox={};bar.amount='9';
+const bar=new LifeHud({},{});bar.lifeBox={};
+assert.equal(bar.amount,'1');
+for(const amount of ['1','','7']){
+ bar.amount=amount;
+ const step=amount==='7'?7:1;
+ for(const op of ['hurt','heal'])assert.deepEqual(bar.plan(a.actor,op,''),{action:op,value:step});
+ assert.deepEqual(bar.plan(a.actor,'plus','temp'),{action:'temp',value:4+step});
+ assert.deepEqual(bar.plan(a.actor,'minus','tempmax'),{action:'tempmax',value:-step});
+}
+for(const amount of ['0','-1','1.5','1e2','100000']){
+ bar.amount=amount;
+ for(const op of ['hurt','heal','plus','minus'])assert.throws(()=>bar.plan(a.actor,op,'temp'),/点数/);
+}
+bar.lifeBox={querySelector:()=>({value:'',validity:{badInput:true}})};
+assert.throws(()=>bar.plan(a.actor,'heal',''),/点数/);
+bar.lifeBox={};bar.amount='9';
 const hps=()=>scene.tokens.map(d=>[d.actor.system.attributes.hp.value,d.actor.system.attributes.hp.temp]);
 const original=hps();
 const edit=(ds,op)=>{bar.lifeSignature=ds.map(d=>d.id).sort().join();return bar.groupEdit(ds,op,'')};
@@ -32,4 +47,9 @@ b.actor.system.attributes.hp.value=22;
 await edit([a,b],'undo-hp');assert.deepEqual(hps(),[[32,4],[32,4],[22,0],[32,4]]);
 assert.equal(bar.groupUndo.records.size,1);assert.match(log.at(-1),/跳过 1/);
 bar.amount='0';await assert.rejects(()=>edit([a,b],'hurt'),/点数/);
-console.log('11 HP assertions passed');
+bar.amount='';
+await edit([a,b],'heal');
+assert.deepEqual(hps(),[[32,4],[33,4],[23,0],[32,4]]);
+await edit([a,b],'hurt');
+assert.deepEqual(hps(),[[32,4],[33,3],[22,0],[32,4]]);
+console.log('HP, default amount, invalid input and multi-target assertions passed');

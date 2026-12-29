@@ -51,7 +51,7 @@ function markup(d,selection,last,expanded,pinned){
   </div>
   <div class="fl-actions">
    ${btn('hurt',ico('angles-down')+' 扣血',group?'每人扣除输入点数':'优先抵扣临时生命','fl-hurt')}
-   <div class="fl-amount">${btn('step',ico('minus'),'点数减一','',-1)}<input type="number" data-points min="1" max="99999" step="1" placeholder="${group?'每人':'点数'}" aria-label="${group?'每人点数':'调整点数'}" title="输入点数，滚轮可以微调">${btn('step',ico('plus'),'点数加一','',1)}</div>
+   <div class="fl-amount">${btn('step',ico('minus'),'点数减一','',-1)}<input type="number" data-points min="1" max="99999" step="1" placeholder="1" aria-label="${group?'每人点数':'调整点数'}" title="默认每人 1 点，可输入其他点数或用滚轮微调">${btn('step',ico('plus'),'点数加一','',1)}</div>
    ${btn('heal',ico('angles-up')+' 治疗',group?'每人恢复输入点数':'按点数恢复生命','fl-heal')}
    ${btn('full',ico('heart'),group?'全体满血':'恢复至有效上限并重置死亡豁免','fl-full')}
    ${btn('undo-hp',ico('rotate-left'),group?'撤销整组上次修改':'撤销上次生命修改','fl-undo','',!last)}
@@ -77,7 +77,7 @@ function markup(d,selection,last,expanded,pinned){
 const warn=e=>ui.notifications.warn(e.message);
 export class LifeHud{
  constructor(){
-  this.amount='';this.changes=new Map();this.lock=false;
+  this.amount='1';this.changes=new Map();this.lock=false;
  }
  register(){
   game.settings.register(ID,'lifeHud',{scope:'client',type:Object,config:false,default:{}});
@@ -154,7 +154,7 @@ export class LifeHud{
    const list=box.querySelector('.fl-members>div+div'),top=list?.scrollTop||0;
    this.healthMarkup=html;box.innerHTML=html;
    const points=box.querySelector('[data-points]');
-   if(points){points.value=this.amount;if(focus&&!changed)points.focus({preventScroll:true});}
+   if(points){points.value=this.amount||'1';if(focus&&!changed)points.focus({preventScroll:true});}
    const scroll=box.querySelector('.fl-members>div+div');if(scroll&&!changed)scroll.scrollTop=top;
   }
   box.classList.toggle('fl-idle',!selected.length);
@@ -215,6 +215,7 @@ export class LifeHud{
    const el=e.target.closest('button[data-rail]');if(!el||el.disabled)return;
    e.preventDefault();this.handle(el).catch(warn);
   });
+  on('focusin',e=>{if(e.target.hasAttribute('data-points'))e.target.select();});
   on('input',e=>{if(e.target.hasAttribute('data-points'))this.amount=e.target.value;});
   on('change',e=>{if(e.target.hasAttribute('data-life')){this.current=e.target.value;this.render();}});
   on('keydown',e=>{
@@ -269,24 +270,31 @@ export class LifeHud{
    this.healthMarkup=null;
   }finally{this.lock=false;this.lifeBox.removeAttribute('aria-busy');this.render();}
  }
+ points(){
+  // A number input can also report an empty value for incomplete text like "-".
+  const field=this.lifeBox?.querySelector?.('[data-points]');
+  const input=field?.value??this.amount;
+  const value=input===''?'1':String(input);
+  if(field?.validity?.badInput||!/^\d+$/.test(value)||Number(value)<1||Number(value)>99999)
+   throw Error('请填写 1 到 99999 之间的整数点数。');
+  return Number(value);
+ }
  plan(a,op,k){
   assertOwner(a);
-  let value=['hurt','heal'].includes(op)?this.amount:k,action=op;
+  let value=['hurt','heal'].includes(op)?this.points():k,action=op;
   const v=vitals(a);
   if(op==='full'&&v.max<1)throw Error('请先设置生命上限。');
   if(['set','minus','plus'].includes(op)){
    action=k;
    if(op==='set')value=this.lifeBox.querySelector('[data-temp="'+k+'"]').value;
    else{
-    const n=this.amount===''?1:Number(this.amount);
-    if(!Number.isSafeInteger(n)||n<1||n>99999)throw Error('请填写正整数点数。');
+    const n=this.points();
     value=v[k]+(op==='plus'?n:-n);
     if(k==='temp')value=Math.max(0,value);
    }
    if(!/^-?\d+$/.test(String(value))||Math.abs(value)>99999||k==='temp'&&value<0)throw Error('请核对临时数值。');
    if(k==='tempmax'&&v.max+Number(value)-v.tempmax<1)throw Error('调整后有角色生命上限不足 1。');
   }
-  if(['hurt','heal'].includes(op)&&(!/^\d+$/.test(String(value))||value<1||value>99999))throw Error('请填写 1 到 99999 之间的点数。');
   return {action,value};
  }
  async groupEdit(targets,op,k){
